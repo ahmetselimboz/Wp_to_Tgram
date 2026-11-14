@@ -20,8 +20,24 @@ function escapeMarkdown(text) {
   return text.replace(/([_*[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
 }
 
+function messageContent(message) {
+  let content = message?.message ?? null;
+  for (let i = 0; i < 5 && content; i += 1) {
+    const inner =
+      content.ephemeralMessage ||
+      content.viewOnceMessage ||
+      content.documentWithCaptionMessage ||
+      content.viewOnceMessageV2 ||
+      content.viewOnceMessageV2Extension ||
+      content.editedMessage;
+    if (!inner?.message) break;
+    content = inner.message;
+  }
+  return content;
+}
+
 function extractText(message) {
-  const content = message.message;
+  const content = messageContent(message);
   if (!content) return null;
 
   return (
@@ -35,7 +51,7 @@ function extractText(message) {
 }
 
 function detectMediaType(message) {
-  const content = message.message;
+  const content = messageContent(message);
   if (!content) return 'unknown';
 
   if (content.imageMessage) return 'image';
@@ -84,14 +100,14 @@ export function formatNotification(message, { senderName, groupName, isGroup }) 
   }
 
   if (type === 'reaction') {
-    const emoji = message.message.reactionMessage?.text ?? '👍';
-    return `${header}\n\n${emoji} bir mesaja tepki verdi.`;
+    const emoji = messageContent(message)?.reactionMessage?.text ?? '👍';
+    return `${header}\n\n${escapeMarkdown(`${emoji} bir mesaja tepki verdi.`)}`;
   }
 
   const label = MEDIA_LABELS[type] ?? MEDIA_LABELS.unknown;
   const caption = extractText(message);
 
-  let body = `${mediaEmoji(type)} ${label}.`;
+  let body = escapeMarkdown(`${mediaEmoji(type)} ${label}.`);
   if (caption) {
     body += `\n\n_"${escapeMarkdown(caption)}"_`;
   }

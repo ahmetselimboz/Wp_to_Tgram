@@ -5,6 +5,7 @@ import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { config } from './config.js';
@@ -23,6 +24,23 @@ const logger = pino({ level: config.logLevel });
 let activeSock = null;
 let reconnectTimer = null;
 let shuttingDown = false;
+
+// WhatsApp eski istemci sürümüyle gelen kayıt isteklerini 405 ile reddeder.
+// Baileys'in yayımladığı sürüm geride kalabildiği için önce canlı WA Web sürümünü dene.
+async function resolveWaVersion() {
+  try {
+    const { version, isLatest } = await fetchLatestWaWebVersion();
+    if (isLatest) {
+      logger.info({ version }, 'WA Web sürümü alındı');
+      return version;
+    }
+  } catch (err) {
+    logger.warn({ err }, 'WA Web sürümü alınamadı');
+  }
+  const { version } = await fetchLatestBaileysVersion();
+  logger.info({ version }, 'Baileys sürümü kullanılıyor');
+  return version;
+}
 
 async function saveQrCode(qr) {
   await mkdir(config.dataDir, { recursive: true });
@@ -105,7 +123,7 @@ export async function startWhatsApp() {
   await mkdir(config.authDir, { recursive: true });
 
   const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
-  const { version } = await fetchLatestBaileysVersion();
+  const version = await resolveWaVersion();
   const contactStore = await createContactStore({
     filePath: join(config.dataDir, 'contacts.json'),
     logger,
